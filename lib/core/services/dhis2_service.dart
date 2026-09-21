@@ -7,17 +7,19 @@ import 'package:flutter/foundation.dart';
 class DHIS2Service {
   DHIS2Service({
     required this.serverUrl,
-    this.mediatorUrl = 'https://afyamsafiri.moh.go.tz/mediator/api',
+    required this.username,
+    required this.password,
   });
 
   /// The DHIS2 server URL (e.g. https://play.dhis2.org/2.39.0).
-  /// d2_touch connects directly to this — NOT the mediator.
+  /// d2_touch connects directly to this.
   final String serverUrl;
-
-  /// The mediator API URL, used for metadata proxying if needed.
-  final String mediatorUrl;
+  final String username;
+  final String password;
 
   D2Touch? _d2;
+
+  bool get isReady => _d2 != null;
 
   D2Touch get d2 {
     assert(_d2 != null, 'DHIS2Service not initialized. Call init() first.');
@@ -32,6 +34,22 @@ class DHIS2Service {
       _d2 = null;
       return false;
     }
+  }
+
+  Future<LoginResponseStatus> loginWithCredentials() async {
+    final status = await d2.authModule.logIn(
+      username: username,
+      password: password,
+      url: serverUrl,
+    );
+    if (status == LoginResponseStatus.ONLINE_LOGIN_SUCCESS) {
+      try {
+        await downloadMetadata();
+      } catch (_) {
+        // Allow login to succeed even if metadata download fails
+      }
+    }
+    return status;
   }
 
   Future<LoginResponseStatus> login({

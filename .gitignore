@@ -19,5 +19,6 @@ ios/.symlinks/
 *.log
 .DS_Store
 Thumbs.db
+.env
 
 docs/
