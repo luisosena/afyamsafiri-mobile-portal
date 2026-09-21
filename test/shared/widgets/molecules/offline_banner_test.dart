@@ -49,5 +49,24 @@ void main() {
         findsNothing,
       );
     });
+
+    testWidgets('shows custom message and info icon when message is provided', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: OfflineBanner(
+              message: 'Demo Mode — data is not synced to server',
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byIcon(Icons.info_outline), findsOneWidget);
+      expect(
+        find.text('Demo Mode — data is not synced to server'),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.wifi_off), findsNothing);
+    });
   });
 }

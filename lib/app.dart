@@ -31,6 +31,9 @@ class AfyaMsafiriApp extends StatelessWidget {
     final service = dhis2Service;
     return MultiProvider(
       providers: [
+        Provider<bool>.value(
+          value: service == null,
+        ),
         ChangeNotifierProvider(
           create: (_) => ConnectivityService()..checkConnectivity()..startMonitoring(),
         ),

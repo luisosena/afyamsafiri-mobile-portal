@@ -11,10 +11,7 @@ import 'package:afyamsafiri/features/home/presentation/widgets/home_dashboard.da
 
 class MockAuthProvider extends Mock implements AuthProvider {}
 class MockBookingProvider extends Mock implements BookingProvider {}
-class MockConnectivityService extends Mock implements ConnectivityService {
-  @override
-  bool get isOnline => true;
-}
+class MockConnectivityService extends Mock implements ConnectivityService {}
 
 void main() {
   late MockAuthProvider mockAuthProvider;
@@ -52,6 +49,7 @@ void main() {
     mockBookingProvider = MockBookingProvider();
     mockConnectivityService = MockConnectivityService();
 
+    when(() => mockConnectivityService.isOnline).thenReturn(true);
     when(() => mockAuthProvider.user).thenReturn(testUser);
     when(() => mockBookingProvider.latestSubmittedBooking).thenReturn(null);
     when(() => mockBookingProvider.bookings).thenReturn([]);
@@ -126,6 +124,48 @@ void main() {
       await tester.pumpAndSettle();
 
       verify(() => mockBookingProvider.loadBookings()).called(1);
+    });
+
+    testWidgets('shows demo mode banner when isDemoMode is true', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MultiProvider(
+            providers: [
+              Provider<bool>.value(value: true),
+              ChangeNotifierProvider<ConnectivityService>.value(value: mockConnectivityService),
+              ChangeNotifierProvider<AuthProvider>.value(value: mockAuthProvider),
+              ChangeNotifierProvider<BookingProvider>.value(value: mockBookingProvider),
+            ],
+            child: const Scaffold(body: HomeDashboard()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Demo Mode — data is not synced to server'), findsOneWidget);
+      expect(find.byIcon(Icons.info_outline), findsOneWidget);
+    });
+
+    testWidgets('shows offline banner when offline and not in demo mode', (tester) async {
+      when(() => mockConnectivityService.isOnline).thenReturn(false);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MultiProvider(
+            providers: [
+              Provider<bool>.value(value: false),
+              ChangeNotifierProvider<ConnectivityService>.value(value: mockConnectivityService),
+              ChangeNotifierProvider<AuthProvider>.value(value: mockAuthProvider),
+              ChangeNotifierProvider<BookingProvider>.value(value: mockBookingProvider),
+            ],
+            child: const Scaffold(body: HomeDashboard()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('You are offline. Changes will sync when connected.'), findsOneWidget);
+      expect(find.byIcon(Icons.wifi_off), findsOneWidget);
     });
   });
 }

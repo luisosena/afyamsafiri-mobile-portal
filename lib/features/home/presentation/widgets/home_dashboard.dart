@@ -29,6 +29,13 @@ class _HomeDashboardState extends State<HomeDashboard> {
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
     final bookingProvider = context.watch<BookingProvider>();
+    final isDemoMode = (() {
+      try {
+        return context.watch<bool>();
+      } catch (_) {
+        return false;
+      }
+    })();
     final userName = authProvider.user?.fullName ?? 'Traveller';
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -54,7 +61,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const OfflineBanner(),
+                    if (isDemoMode)
+                      const OfflineBanner(
+                        message: 'Demo Mode — data is not synced to server',
+                      )
+                    else
+                      const OfflineBanner(),
                     _GreetingHeader(userName: userName),
                     const SizedBox(height: 20),
                     _WelcomeBannerCard(
