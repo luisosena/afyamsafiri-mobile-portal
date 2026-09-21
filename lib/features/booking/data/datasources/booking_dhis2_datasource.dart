@@ -56,8 +56,7 @@ class BookingDhis2DataSource implements BookingDataSource {
       declarationAccepted: data['declarationAccepted'] as bool? ?? true,
     );
 
-    final orgUnit =
-        booking.portOfEntry.isNotEmpty ? booking.portOfEntry : 'DEFAULT_OU';
+    final orgUnit = await _resolveOrgUnitUid(booking.portOfEntry);
 
     final tei = mapBookingToTEI(
       booking: booking,
@@ -186,22 +185,79 @@ class BookingDhis2DataSource implements BookingDataSource {
     }
   }
 
+  static const List<String> _defaultPortsOfEntry = [
+    'Julius Nyerere International Airport',
+    'Kilimanjaro International Airport',
+    'Abeid Amani Karume International Airport',
+    'Mwanza Airport',
+    'Namanga Border Post',
+    'Tunduma Border Post',
+    'Horohoro Border Post',
+    'Rusumo Border Post',
+    'Dar es Salaam Port',
+    'Tanga Port',
+    'Mtwara Port',
+    'Zanzibar Port',
+  ];
+
+  Future<String> _resolveOrgUnitUid(String portOfEntry) async {
+    if (portOfEntry.trim().isEmpty) {
+      return 'DEFAULT_OU';
+    }
+    try {
+      final ous =
+          await dhis2Service.d2.organisationUnitModule.organisationUnit.get();
+      if (ous.isNotEmpty) {
+        final target = portOfEntry.trim().toLowerCase();
+        for (final ou in ous) {
+          final ouId = ou.id?.toLowerCase();
+          final ouDisplayName = ou.displayName?.trim().toLowerCase();
+          final ouName = ou.name?.trim().toLowerCase();
+          if ((ouId != null && ouId == target) ||
+              (ouDisplayName != null && ouDisplayName == target) ||
+              (ouName != null && ouName == target)) {
+            if (ou.id != null && ou.id!.isNotEmpty) {
+              return ou.id!;
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // Fall back if query fails or DHIS2 is unreachable
+    }
+    return portOfEntry.isNotEmpty ? portOfEntry : 'DEFAULT_OU';
+  }
+
   @override
   Future<List<String>> getPortsOfEntry() async {
-    return [
-      'Julius Nyerere International Airport',
-      'Kilimanjaro International Airport',
-      'Abeid Amani Karume International Airport',
-      'Mwanza Airport',
-      'Namanga Border Post',
-      'Tunduma Border Post',
-      'Horohoro Border Post',
-      'Rusumo Border Post',
-      'Dar es Salaam Port',
-      'Tanga Port',
-      'Mtwara Port',
-      'Zanzibar Port',
-    ];
+    try {
+      final ous =
+          await dhis2Service.d2.organisationUnitModule.organisationUnit.get();
+      if (ous.isNotEmpty) {
+        final portNames = ous
+            .map((ou) {
+              final displayName = ou.displayName?.trim();
+              if (displayName != null && displayName.isNotEmpty) {
+                return displayName;
+              }
+              final name = ou.name?.trim();
+              if (name != null && name.isNotEmpty) {
+                return name;
+              }
+              return ou.id?.trim() ?? '';
+            })
+            .where((name) => name.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort((a, b) => a.compareTo(b));
+        if (portNames.isNotEmpty) {
+          return portNames;
+        }
+      }
+    } catch (_) {
+      // Fallback to static list when offline or uninitialized
+    }
+    return _defaultPortsOfEntry;
   }
 
   @override

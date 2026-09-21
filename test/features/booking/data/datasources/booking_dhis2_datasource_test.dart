@@ -9,6 +9,9 @@ import 'package:d2_touch/modules/data/tracker/tracked_entity_instance.module.dar
 import 'package:d2_touch/modules/data/tracker/queries/tracked_entity_instance.query.dart';
 import 'package:d2_touch/modules/data/tracker/queries/enrollment.query.dart';
 import 'package:d2_touch/modules/data/tracker/queries/event.query.dart';
+import 'package:d2_touch/modules/metadata/organisation_unit/organisation_unit.module.dart';
+import 'package:d2_touch/modules/metadata/organisation_unit/queries/organisation_unit.query.dart';
+import 'package:d2_touch/modules/metadata/organisation_unit/entities/organisation_unit.entity.dart';
 import 'package:afyamsafiri/core/constants/dhis2_ids.dart';
 import 'package:afyamsafiri/core/services/dhis2_service.dart';
 import 'package:afyamsafiri/features/booking/data/datasources/booking_dhis2_datasource.dart';
@@ -19,6 +22,8 @@ class MockTrackedEntityInstanceModule extends Mock implements TrackedEntityInsta
 class MockTrackedEntityInstanceQuery extends Mock implements TrackedEntityInstanceQuery {}
 class MockEnrollmentQuery extends Mock implements EnrollmentQuery {}
 class MockEventQuery extends Mock implements EventQuery {}
+class MockOrganisationUnitModule extends Mock implements OrganisationUnitModule {}
+class MockOrganisationUnitQuery extends Mock implements OrganisationUnitQuery {}
 
 void main() {
   late MockDHIS2Service mockDHIS2Service;
@@ -27,6 +32,8 @@ void main() {
   late MockTrackedEntityInstanceQuery mockTeiQuery;
   late MockEnrollmentQuery mockEnrollmentQuery;
   late MockEventQuery mockEventQuery;
+  late MockOrganisationUnitModule mockOUModule;
+  late MockOrganisationUnitQuery mockOUQuery;
   late BookingDhis2DataSource dataSource;
 
   setUpAll(() {
@@ -42,12 +49,17 @@ void main() {
     mockTeiQuery = MockTrackedEntityInstanceQuery();
     mockEnrollmentQuery = MockEnrollmentQuery();
     mockEventQuery = MockEventQuery();
+    mockOUModule = MockOrganisationUnitModule();
+    mockOUQuery = MockOrganisationUnitQuery();
 
     when(() => mockDHIS2Service.d2).thenReturn(mockD2Touch);
     when(() => mockD2Touch.trackerModule).thenReturn(mockTrackerModule);
     when(() => mockTrackerModule.trackedEntityInstance).thenReturn(mockTeiQuery);
     when(() => mockTrackerModule.enrollment).thenReturn(mockEnrollmentQuery);
     when(() => mockTrackerModule.event).thenReturn(mockEventQuery);
+    when(() => mockD2Touch.organisationUnitModule).thenReturn(mockOUModule);
+    when(() => mockOUModule.organisationUnit).thenReturn(mockOUQuery);
+    when(() => mockOUQuery.get()).thenAnswer((_) async => <OrganisationUnit>[]);
 
     dataSource = BookingDhis2DataSource(dhis2Service: mockDHIS2Service);
   });
@@ -107,6 +119,52 @@ void main() {
         verify(() => mockEnrollmentQuery.save()).called(1);
         verify(() => mockEventQuery.setData(any())).called(1);
         verify(() => mockEventQuery.save()).called(1);
+      });
+
+      test('resolves portOfEntry display name to Org Unit UID when matched', () async {
+        final mockOU = OrganisationUnit.fromJson({
+          'id': 'JNIA_UID_123',
+          'name': 'JNIA Airport',
+          'shortName': 'JNIA',
+          'displayName': 'Julius Nyerere International Airport',
+          'level': 4,
+          'path': '/root/JNIA_UID_123',
+          'openingDate': '2020-01-01',
+          'dirty': false,
+        });
+
+        when(() => mockOUQuery.get()).thenAnswer((_) async => [mockOU]);
+        when(() => mockTeiQuery.setData(any())).thenReturn(mockTeiQuery);
+        when(() => mockTeiQuery.save()).thenAnswer((_) async => 1);
+        when(() => mockEnrollmentQuery.setData(any())).thenReturn(mockEnrollmentQuery);
+        when(() => mockEnrollmentQuery.save()).thenAnswer((_) async => 1);
+        when(() => mockEventQuery.setData(any())).thenReturn(mockEventQuery);
+        when(() => mockEventQuery.save()).thenAnswer((_) async => 2);
+
+        await dataSource.submitBooking(sampleBookingData);
+
+        final capturedTeis = verify(() => mockTeiQuery.setData(captureAny())).captured.single as List<TrackedEntityInstance>;
+        expect(capturedTeis.first.orgUnit, 'JNIA_UID_123');
+        expect(capturedTeis.first.enrollments?.first.orgUnit, 'JNIA_UID_123');
+
+        final capturedEvents = verify(() => mockEventQuery.setData(captureAny())).captured.single as List<Event>;
+        expect(capturedEvents.first.orgUnit, 'JNIA_UID_123');
+        expect(capturedEvents.last.orgUnit, 'JNIA_UID_123');
+      });
+
+      test('falls back to raw portOfEntry if no matching Org Unit found', () async {
+        when(() => mockOUQuery.get()).thenAnswer((_) async => []);
+        when(() => mockTeiQuery.setData(any())).thenReturn(mockTeiQuery);
+        when(() => mockTeiQuery.save()).thenAnswer((_) async => 1);
+        when(() => mockEnrollmentQuery.setData(any())).thenReturn(mockEnrollmentQuery);
+        when(() => mockEnrollmentQuery.save()).thenAnswer((_) async => 1);
+        when(() => mockEventQuery.setData(any())).thenReturn(mockEventQuery);
+        when(() => mockEventQuery.save()).thenAnswer((_) async => 2);
+
+        await dataSource.submitBooking(sampleBookingData);
+
+        final capturedTeis = verify(() => mockTeiQuery.setData(captureAny())).captured.single as List<TrackedEntityInstance>;
+        expect(capturedTeis.first.orgUnit, 'Julius Nyerere International Airport');
       });
     });
 
@@ -247,10 +305,66 @@ void main() {
     });
 
     group('reference dropdowns', () {
-      test('getPortsOfEntry returns non-empty list', () async {
+      test('getPortsOfEntry returns sorted names from cached OrganisationUnits', () async {
+        when(() => mockOUQuery.get()).thenAnswer((_) async => [
+              OrganisationUnit.fromJson({
+                'id': 'ou-2',
+                'name': 'Zanzibar Sea Port',
+                'shortName': 'ZNZ',
+                'displayName': 'Zanzibar Port',
+                'level': 4,
+                'path': '/root/ou-2',
+                'openingDate': '2020-01-01',
+                'dirty': false,
+              }),
+              OrganisationUnit.fromJson({
+                'id': 'ou-1',
+                'name': 'Arusha Border',
+                'shortName': 'ARU',
+                'displayName': 'Arusha Border Post',
+                'level': 4,
+                'path': '/root/ou-1',
+                'openingDate': '2020-01-01',
+                'dirty': false,
+              }),
+              OrganisationUnit.fromJson({
+                'id': 'ou-3',
+                'name': 'Namanga One Stop Border Post',
+                'shortName': 'NAM',
+                'level': 4,
+                'path': '/root/ou-3',
+                'openingDate': '2020-01-01',
+                'dirty': false,
+              }),
+            ]);
+
         final ports = await dataSource.getPortsOfEntry();
+
+        expect(ports, [
+          'Arusha Border Post',
+          'Namanga One Stop Border Post',
+          'Zanzibar Port',
+        ]);
+      });
+
+      test('getPortsOfEntry falls back to default list when query returns empty', () async {
+        when(() => mockOUQuery.get()).thenAnswer((_) async => []);
+
+        final ports = await dataSource.getPortsOfEntry();
+
         expect(ports, isNotEmpty);
         expect(ports, contains('Julius Nyerere International Airport'));
+        expect(ports.length, 12);
+      });
+
+      test('getPortsOfEntry falls back to default list when query throws', () async {
+        when(() => mockOUQuery.get()).thenThrow(Exception('DB error'));
+
+        final ports = await dataSource.getPortsOfEntry();
+
+        expect(ports, isNotEmpty);
+        expect(ports, contains('Julius Nyerere International Airport'));
+        expect(ports.length, 12);
       });
 
       test('getNationalities returns non-empty list', () async {
