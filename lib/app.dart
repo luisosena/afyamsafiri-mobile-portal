@@ -5,6 +5,7 @@ import 'core/providers/sync_provider.dart';
 import 'core/router/app_router.dart';
 import 'core/services/dhis2_service.dart';
 import 'core/theme/app_theme.dart';
+import 'features/auth/data/datasources/auth_dhis2_datasource.dart';
 import 'features/auth/data/datasources/auth_mock_datasource.dart';
 import 'features/auth/data/repositories/auth_repository_impl.dart';
 import 'features/auth/presentation/providers/auth_provider.dart';
@@ -40,7 +41,9 @@ class AfyaMsafiriApp extends StatelessWidget {
         ChangeNotifierProvider(
           create: (_) => AuthProvider(
             authRepository: AuthRepositoryImpl(
-              remoteDataSource: AuthMockDataSource(),
+              remoteDataSource: service != null
+                  ? AuthDhis2DataSource(dhis2Service: service)
+                  : AuthMockDataSource(),
             ),
           ),
         ),
