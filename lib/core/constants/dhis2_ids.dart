@@ -8,8 +8,8 @@ class DHIS2IDs {
   static const String travelHistoryStage = 'as8achp5xJ6';
   static const String healthDeclarationStage = 'Sn3kSLdUY36';
 
-  // Tracked Entity Type — TODO: get from supervisor or query DHIS2 /programs/{id}
-  static const String trackedEntityType = 'TODO';
+  // Tracked Entity Type (Client)
+  static const String trackedEntityType = 'MCPQUTHX1Ze';
 
   // Organisation Units — TODO: get from supervisor
   // static const String juliusNyerereAirport = 'xxx';

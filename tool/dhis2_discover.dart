@@ -3,19 +3,33 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 
-const String serverUrl = 'https://afyamsafiri.moh.go.tz';
-const String username = 'admin';
-const String password = 'district';
+Map<String, String> loadEnv() {
+  final file = File('.env');
+  if (!file.existsSync()) return {};
+  final lines = file.readAsLinesSync();
+  return Map.fromEntries(lines
+      .where((l) => l.contains('=') && !l.trim().startsWith('#'))
+      .map((l) {
+        final i = l.indexOf('=');
+        return MapEntry(l.substring(0, i).trim(), l.substring(i + 1).trim());
+      }));
+}
 
 Future<void> main() async {
+  final env = loadEnv();
+  final serverUrl = env['DHIS2_SERVER_URL'] ?? 'https://afyamsafiri-admin.moh.go.tz/test';
+  final username = env['DHIS2_USERNAME'] ?? 'pttester';
+  final password = env['DHIS2_PASSWORD'] ?? '';
+
   print('=== DHIS2 Discovery Script ===\n');
   print('Server: $serverUrl');
   print('User: $username\n');
 
   final dio = Dio(BaseOptions(
     headers: {
-      HttpHeaders.authorizationHeader:
-          'Basic ${base64Encode(utf8.encode('$username:$password'))}',
+      if (username.isNotEmpty && password.isNotEmpty)
+        HttpHeaders.authorizationHeader:
+            'Basic ${base64Encode(utf8.encode('$username:$password'))}',
     },
   ));
 
@@ -26,7 +40,8 @@ Future<void> main() async {
   final programsRes = await dio.get(
     '$api/programs',
     queryParameters: {
-      'fields': 'id,name,programType,programStages[id,name,sortOrder]',
+      'fields':
+          'id,name,programType,trackedEntityType[id,name],programStages[id,name,sortOrder],programTrackedEntityAttributes[sortOrder,mandatory,trackedEntityAttribute[id,name,code,valueType]]',
       'paging': 'false',
     },
   );
@@ -35,6 +50,20 @@ Future<void> main() async {
     print('  ${p['name']}');
     print('    ID: ${p['id']}');
     print('    Type: ${p['programType']}');
+    final tet = p['trackedEntityType'];
+    if (tet != null) {
+      print('    Tracked Entity Type: ${tet['name']} (${tet['id']})');
+    }
+    final pteas = p['programTrackedEntityAttributes'] as List? ?? [];
+    if (pteas.isNotEmpty) {
+      print('    Attributes:');
+      for (final ptea in pteas) {
+        final tea = ptea['trackedEntityAttribute'];
+        print('      [${ptea['sortOrder']}] ${tea['name']} (mandatory: ${ptea['mandatory']})');
+        print('        ID: ${tea['id']}');
+        print('        Type: ${tea['valueType']}');
+      }
+    }
     final stages = p['programStages'] as List? ?? [];
     for (final s in stages) {
       print('    Stage [${s['sortOrder']}]: ${s['name']}');
