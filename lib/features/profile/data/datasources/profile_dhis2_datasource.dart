@@ -1,4 +1,5 @@
 import '../../../../core/services/dhis2_service.dart';
+import '../mappers/profile_mappers.dart';
 import '../models/profile_model.dart';
 import 'profile_datasource.dart';
 
@@ -14,12 +15,7 @@ class ProfileDhis2DataSource implements ProfileDataSource {
       throw Exception('No authenticated DHIS2 user found');
     }
 
-    final fullName = '${user.firstName} ${user.surname ?? ''}'.trim();
-    return ProfileModel(
-      id: user.id ?? '',
-      fullName: fullName.isNotEmpty ? fullName : (user.name ?? 'User'),
-      phone: user.phoneNumber,
-    );
+    return mapD2UserToProfile(user);
   }
 
   @override

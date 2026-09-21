@@ -49,6 +49,38 @@ void main() {
         expect(profile.fullName, 'John');
       });
 
+      test('falls back to user.name when firstName and surname are empty', () {
+        final user = User(
+          id: 'u2',
+          firstName: '',
+          surname: '',
+          name: 'Fallback Name',
+          baseUrl: 'https://play.dhis2.org',
+          isLoggedIn: true,
+          dirty: false,
+        );
+
+        final profile = mapD2UserToProfile(user);
+
+        expect(profile.fullName, 'Fallback Name');
+      });
+
+      test('falls back to User default when all names are empty', () {
+        final user = User(
+          id: 'u3',
+          firstName: '',
+          surname: '',
+          name: '',
+          baseUrl: 'https://play.dhis2.org',
+          isLoggedIn: true,
+          dirty: false,
+        );
+
+        final profile = mapD2UserToProfile(user);
+
+        expect(profile.fullName, 'User');
+      });
+
       test('handles null phone', () {
         final user = createTestUser(phoneNumber: null);
 
