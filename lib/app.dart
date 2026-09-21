@@ -12,9 +12,11 @@ import 'features/auth/presentation/providers/auth_provider.dart';
 import 'features/notifications/data/datasources/notification_mock_datasource.dart';
 import 'features/notifications/data/repositories/notification_repository_impl.dart';
 import 'features/notifications/presentation/providers/notification_provider.dart';
+import 'features/profile/data/datasources/profile_dhis2_datasource.dart';
 import 'features/profile/data/datasources/profile_mock_datasource.dart';
 import 'features/profile/data/repositories/profile_repository_impl.dart';
 import 'features/profile/presentation/providers/profile_provider.dart';
+import 'features/booking/data/datasources/booking_dhis2_datasource.dart';
 import 'features/booking/data/datasources/booking_mock_datasource.dart';
 import 'features/booking/data/repositories/booking_repository_impl.dart';
 import 'features/booking/presentation/providers/booking_provider.dart';
@@ -57,14 +59,18 @@ class AfyaMsafiriApp extends StatelessWidget {
         ChangeNotifierProvider(
           create: (_) => ProfileProvider(
             profileRepository: ProfileRepositoryImpl(
-              remoteDataSource: ProfileMockDataSource(),
+              remoteDataSource: service != null
+                  ? ProfileDhis2DataSource(dhis2Service: service)
+                  : ProfileMockDataSource(),
             ),
           ),
         ),
         ChangeNotifierProvider(
           create: (_) => BookingProvider(
             bookingRepository: BookingRepositoryImpl(
-              remoteDataSource: BookingMockDataSource(),
+              remoteDataSource: service != null
+                  ? BookingDhis2DataSource(dhis2Service: service)
+                  : BookingMockDataSource(),
             ),
           ),
         ),
