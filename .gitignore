@@ -22,3 +22,5 @@ Thumbs.db
 .env
 
 docs/
+# Widget Preview related
+.widget_preview/
