@@ -4,6 +4,7 @@ import 'core/network/connectivity_service.dart';
 import 'core/providers/sync_provider.dart';
 import 'core/router/app_router.dart';
 import 'core/services/dhis2_service.dart';
+import 'core/services/mediator_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/data/datasources/auth_dhis2_datasource.dart';
 import 'features/auth/data/datasources/auth_mock_datasource.dart';
@@ -22,9 +23,14 @@ import 'features/booking/data/repositories/booking_repository_impl.dart';
 import 'features/booking/presentation/providers/booking_provider.dart';
 
 class AfyaMsafiriApp extends StatelessWidget {
-  const AfyaMsafiriApp({super.key, this.dhis2Service});
+  const AfyaMsafiriApp({
+    super.key,
+    this.dhis2Service,
+    this.mediatorService,
+  });
 
   final DHIS2Service? dhis2Service;
+  final MediatorService? mediatorService;
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +49,8 @@ class AfyaMsafiriApp extends StatelessWidget {
             create: (_) => SyncProvider(dhis2Service: service),
           ),
         ],
+        if (mediatorService != null)
+          Provider<MediatorService>.value(value: mediatorService!),
         ChangeNotifierProvider(
           create: (_) => AuthProvider(
             authRepository: AuthRepositoryImpl(
@@ -72,7 +80,10 @@ class AfyaMsafiriApp extends StatelessWidget {
           create: (_) => BookingProvider(
             bookingRepository: BookingRepositoryImpl(
               remoteDataSource: service != null
-                  ? BookingDhis2DataSource(dhis2Service: service)
+                  ? BookingDhis2DataSource(
+                      dhis2Service: service,
+                      mediatorService: mediatorService,
+                    )
                   : BookingMockDataSource(),
             ),
           ),
