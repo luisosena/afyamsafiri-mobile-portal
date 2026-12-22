@@ -44,10 +44,10 @@ class WelcomeHero extends StatelessWidget {
             color: AppColors.lightAccent,
             borderRadius: BorderRadius.circular(AppSpacing.radiusXl),
           ),
-          child: const Icon(
-            Icons.health_and_safety_outlined,
-            size: 40,
-            color: AppColors.primaryBlue,
+          padding: const EdgeInsets.all(8),
+          child: Image.asset(
+            'assets/images/coat_of_arms.png',
+            fit: BoxFit.contain,
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -85,7 +85,8 @@ class WelcomeHero extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.verified_outlined, size: 16, color: AppColors.primaryBlue),
+              const Icon(Icons.verified_outlined,
+                  size: 16, color: AppColors.primaryBlue),
               const SizedBox(width: 8),
               Text(
                 'Official Service of the United Republic of Tanzania',

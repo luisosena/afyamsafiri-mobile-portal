@@ -25,5 +25,16 @@ void main() {
 
       expect(() => service.d2, throwsAssertionError);
     });
+
+    test('isMetadataCached returns false when d2 is not initialized', () async {
+      final service = DHIS2Service(
+        serverUrl: 'https://afyamsafiri-admin.moh.go.tz/test',
+        username: 'pttester',
+        password: 'secretpassword',
+      );
+
+      final isCached = await service.isMetadataCached();
+      expect(isCached, isFalse);
+    });
   });
 }

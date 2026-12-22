@@ -47,18 +47,23 @@ class SelectDropdown extends StatelessWidget {
         DropdownButtonFormField<String>(
           isExpanded: true,
           initialValue: value,
+          dropdownColor: AppColors.white,
           items: items
               .map((e) => DropdownMenuItem(
                     value: e,
                     child: Text(
                       e,
-                      style: AppTextStyles.body,
+                      style: AppTextStyles.body.copyWith(
+                        color: AppColors.deepSlate,
+                      ),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ))
               .toList(),
           onChanged: onChanged,
-          style: AppTextStyles.body,
+          style: AppTextStyles.body.copyWith(
+            color: AppColors.deepSlate,
+          ),
           decoration: InputDecoration(
             hintText: hint ?? 'Select an option',
             errorText: errorText,

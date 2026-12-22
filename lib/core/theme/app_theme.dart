@@ -19,6 +19,13 @@ class AppTheme {
         error: AppColors.urgentRed,
       ),
       scaffoldBackgroundColor: AppColors.surfaceGray,
+      canvasColor: AppColors.white,
+      dropdownMenuTheme: DropdownMenuThemeData(
+        textStyle: AppTextStyles.body.copyWith(color: AppColors.deepSlate),
+        menuStyle: const MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(AppColors.white),
+        ),
+      ),
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.white,
         foregroundColor: AppColors.deepSlate,
