@@ -66,6 +66,7 @@ class BookingMockDataSource implements BookingDataSource {
       'status': 'submitted',
       'createdAt': DateTime.now().toIso8601String(),
       'updatedAt': DateTime.now().toIso8601String(),
+      'portOfEntryUid': data['portOfEntryUid'] as String? ?? '',
       ...data,
     };
 

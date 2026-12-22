@@ -39,23 +39,42 @@ class YesNoDropdown extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
+          dropdownColor: AppColors.white,
           initialValue: value == null
               ? null
               : value!
                   ? 'Yes'
                   : 'No',
-          items: const [
-            DropdownMenuItem(value: 'Yes', child: Text('Yes')),
-            DropdownMenuItem(value: 'No', child: Text('No')),
+          items: [
+            DropdownMenuItem(
+              value: 'Yes',
+              child: Text(
+                'Yes',
+                style: AppTextStyles.body.copyWith(
+                  color: AppColors.deepSlate,
+                ),
+              ),
+            ),
+            DropdownMenuItem(
+              value: 'No',
+              child: Text(
+                'No',
+                style: AppTextStyles.body.copyWith(
+                  color: AppColors.deepSlate,
+                ),
+              ),
+            ),
           ],
           onChanged: onChanged == null
               ? null
               : (val) => onChanged!(val == 'Yes'),
-          style: AppTextStyles.body,
+          style: AppTextStyles.body.copyWith(
+            color: AppColors.deepSlate,
+          ),
           decoration: const InputDecoration(
             hintText: 'Select an option',
           ),
-          icon: Icon(Icons.keyboard_arrow_down, color: AppColors.textMuted),
+          icon: const Icon(Icons.keyboard_arrow_down, color: AppColors.textMuted),
         ),
       ],
     );

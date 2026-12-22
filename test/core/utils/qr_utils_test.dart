@@ -4,51 +4,107 @@ import 'package:afyamsafiri/core/utils/qr_utils.dart';
 
 void main() {
   group('QrUtils', () {
-    group('generateQRData', () {
-      test('returns valid JSON with all fields', () {
-        final result = QrUtils.generateQRData(
-          bookingID: 'bk-001',
-          arrivalDate: '2026-09-15',
-          portOfEntry: 'Julius Nyerere International Airport',
+    group('formatArrivalDate', () {
+      test('formats local DateTime as contract date-time', () {
+        expect(
+          QrUtils.formatArrivalDate(DateTime(2026, 9, 17)),
+          '2026-09-17T00:00:00.000',
         );
-
-        final json = jsonDecode(result) as Map<String, dynamic>;
-        expect(json['bookingID'], 'bk-001');
-        expect(json['arrivalDate'], '2026-09-15');
-        expect(json['portOfEntry'], 'Julius Nyerere International Airport');
       });
 
-      test('produces parseable JSON string', () {
+      test('formats UTC DateTime without timezone suffix', () {
+        expect(
+          QrUtils.formatArrivalDate(DateTime.utc(2026, 9, 17)),
+          '2026-09-17T00:00:00.000',
+        );
+      });
+
+      test('zero-pads every component', () {
+        expect(
+          QrUtils.formatArrivalDate(DateTime(2026, 1, 2, 3, 4, 5, 6)),
+          '2026-01-02T03:04:05.006',
+        );
+      });
+
+      test('round-trips through DateTime.parse', () {
+        final formatted = QrUtils.formatArrivalDate(DateTime(2026, 9, 17));
+        expect(DateTime.parse(formatted), DateTime(2026, 9, 17));
+      });
+    });
+
+    group('generateQRData', () {
+      test('matches the border-control contract byte-for-byte', () {
+        final result = QrUtils.generateQRData(
+          bookingID: 'TSFA20260911849736',
+          arrivalDate: '2026-09-17T00:00:00.000',
+          portOfEntry: 'ViiD9s4vwmO',
+        );
+
+        expect(
+          result,
+          '{"bookingID":"TSFA20260911849736",'
+          '"arrivalDate":"2026-09-17T00:00:00.000",'
+          '"portOfEntry":"ViiD9s4vwmO"}',
+        );
+      });
+
+      test('emits keys in contract order', () {
         final result = QrUtils.generateQRData(
           bookingID: 'bk-001',
-          arrivalDate: '2026-09-15',
-          portOfEntry: 'DAR',
+          arrivalDate: '2026-09-15T00:00:00.000',
+          portOfEntry: 'ViiD9s4vwmO',
+        );
+
+        final decoded = jsonDecode(result) as Map<String, dynamic>;
+        expect(decoded.keys.toList(), [
+          'bookingID',
+          'arrivalDate',
+          'portOfEntry',
+        ]);
+      });
+
+      test('produces parseable JSON', () {
+        final result = QrUtils.generateQRData(
+          bookingID: 'bk-001',
+          arrivalDate: '2026-09-15T00:00:00.000',
+          portOfEntry: 'ViiD9s4vwmO',
         );
 
         expect(() => jsonDecode(result), returnsNormally);
+      });
+
+      test('keeps the org unit UID verbatim', () {
+        final result = QrUtils.generateQRData(
+          bookingID: 'bk-001',
+          arrivalDate: '2026-09-15T00:00:00.000',
+          portOfEntry: 'ViiD9s4vwmO',
+        );
+
+        final decoded = jsonDecode(result) as Map<String, dynamic>;
+        expect(decoded['portOfEntry'], 'ViiD9s4vwmO');
       });
     });
 
     group('validateQRData', () {
       test('returns map for valid QR data', () {
         final rawData = jsonEncode({
-          'bookingID': 'bk-001',
-          'arrivalDate': '2026-09-15',
-          'portOfEntry': 'DAR',
+          'bookingID': 'TSFA20260911849736',
+          'arrivalDate': '2026-09-17T00:00:00.000',
+          'portOfEntry': 'ViiD9s4vwmO',
         });
 
         final result = QrUtils.validateQRData(rawData);
 
         expect(result, isNotNull);
-        expect(result!['bookingID'], 'bk-001');
-        expect(result['arrivalDate'], '2026-09-15');
-        expect(result['portOfEntry'], 'DAR');
+        expect(result!['bookingID'], 'TSFA20260911849736');
+        expect(result['arrivalDate'], '2026-09-17T00:00:00.000');
+        expect(result['portOfEntry'], 'ViiD9s4vwmO');
       });
 
       test('returns null for missing bookingID', () {
         final rawData = jsonEncode({
-          'arrivalDate': '2026-09-15',
-          'portOfEntry': 'DAR',
+          'arrivalDate': '2026-09-17T00:00:00.000',
+          'portOfEntry': 'ViiD9s4vwmO',
         });
 
         expect(QrUtils.validateQRData(rawData), isNull);
@@ -56,8 +112,8 @@ void main() {
 
       test('returns null for missing arrivalDate', () {
         final rawData = jsonEncode({
-          'bookingID': 'bk-001',
-          'portOfEntry': 'DAR',
+          'bookingID': 'TSFA20260911849736',
+          'portOfEntry': 'ViiD9s4vwmO',
         });
 
         expect(QrUtils.validateQRData(rawData), isNull);
@@ -65,8 +121,8 @@ void main() {
 
       test('returns null for missing portOfEntry', () {
         final rawData = jsonEncode({
-          'bookingID': 'bk-001',
-          'arrivalDate': '2026-09-15',
+          'bookingID': 'TSFA20260911849736',
+          'arrivalDate': '2026-09-17T00:00:00.000',
         });
 
         expect(QrUtils.validateQRData(rawData), isNull);
@@ -75,8 +131,8 @@ void main() {
       test('returns null for null field values', () {
         final rawData = jsonEncode({
           'bookingID': null,
-          'arrivalDate': '2026-09-15',
-          'portOfEntry': 'DAR',
+          'arrivalDate': '2026-09-17T00:00:00.000',
+          'portOfEntry': 'ViiD9s4vwmO',
         });
 
         expect(QrUtils.validateQRData(rawData), isNull);
@@ -92,9 +148,9 @@ void main() {
 
       test('ignores extra fields', () {
         final rawData = jsonEncode({
-          'bookingID': 'bk-001',
-          'arrivalDate': '2026-09-15',
-          'portOfEntry': 'DAR',
+          'bookingID': 'TSFA20260911849736',
+          'arrivalDate': '2026-09-17T00:00:00.000',
+          'portOfEntry': 'ViiD9s4vwmO',
           'extra': 'value',
         });
 
@@ -107,17 +163,17 @@ void main() {
     group('round-trip', () {
       test('generate then validate returns same data', () {
         final generated = QrUtils.generateQRData(
-          bookingID: 'bk-001',
-          arrivalDate: '2026-09-15',
-          portOfEntry: 'DAR',
+          bookingID: 'TSFA20260911849736',
+          arrivalDate: '2026-09-17T00:00:00.000',
+          portOfEntry: 'ViiD9s4vwmO',
         );
 
         final validated = QrUtils.validateQRData(generated);
 
         expect(validated, isNotNull);
-        expect(validated!['bookingID'], 'bk-001');
-        expect(validated['arrivalDate'], '2026-09-15');
-        expect(validated['portOfEntry'], 'DAR');
+        expect(validated!['bookingID'], 'TSFA20260911849736');
+        expect(validated['arrivalDate'], '2026-09-17T00:00:00.000');
+        expect(validated['portOfEntry'], 'ViiD9s4vwmO');
       });
     });
   });

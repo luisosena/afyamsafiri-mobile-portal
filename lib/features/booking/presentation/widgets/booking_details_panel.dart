@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/app_text_styles.dart';
-import '../../../../core/utils/date_formatter.dart';
 import '../../../../shared/widgets/molecules/summary_row.dart';
 import '../../../../shared/widgets/atoms/status_badge.dart';
 import '../../domain/entities/booking.dart';
@@ -62,11 +61,9 @@ class BookingDetailsPanel extends StatelessWidget {
           child: Column(
             children: [
               QrCodeWidget(
-                bookingID: booking.id ?? booking.referenceCode ?? '',
-                arrivalDate: booking.arrivalDate != null
-                    ? DateFormatter.formatIsoDate(booking.arrivalDate!)
-                    : '',
-                portOfEntry: booking.portOfEntry,
+                bookingID: booking.effectiveBookingId,
+                arrivalDate: booking.arrivalDate,
+                portOfEntryUid: booking.portOfEntryUid,
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
@@ -90,8 +87,8 @@ class BookingDetailsPanel extends StatelessWidget {
               children: [
                 Text(
                   'Reference',
-                  style:
-                      AppTextStyles.caption.copyWith(color: AppColors.textMuted),
+                  style: AppTextStyles.caption
+                      .copyWith(color: AppColors.textMuted),
                 ),
                 Text(
                   booking.referenceCode ?? '---',

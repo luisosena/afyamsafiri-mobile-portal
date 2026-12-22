@@ -33,11 +33,13 @@ void main() {
 
   group('BookingRepositoryImpl', () {
     group('submitBooking', () {
-      test('returns booking with id and referenceCode from datasource', () async {
+      test('returns booking with id and referenceCode from datasource',
+          () async {
         when(() => mockDataSource.submitBooking(any())).thenAnswer(
           (_) async => {
             'id': 'bk-001',
             'referenceCode': 'TZ-2026-001',
+            'portOfEntryUid': 'JNIA_UID_123',
             'status': 'submitted',
             'createdAt': '2026-09-01T10:00:00.000',
             'updatedAt': '2026-09-01T10:00:00.000',
@@ -48,6 +50,7 @@ void main() {
 
         expect(result.id, 'bk-001');
         expect(result.referenceCode, 'TZ-2026-001');
+        expect(result.portOfEntryUid, 'JNIA_UID_123');
         expect(result.status, BookingStatus.submitted);
         expect(result.createdAt, isNotNull);
       });
@@ -61,6 +64,38 @@ void main() {
           throwsException,
         );
       });
+
+      test('forwards declarationAccepted and exposure flags to the datasource',
+          () async {
+        Map<String, dynamic>? captured;
+        when(() => mockDataSource.submitBooking(any()))
+            .thenAnswer((invocation) async {
+          captured =
+              invocation.positionalArguments.first as Map<String, dynamic>;
+          return {
+            'id': 'bk-001',
+            'referenceCode': 'TZ-2026-001',
+            'status': 'submitted',
+            'createdAt': '2026-09-01T10:00:00.000',
+            'updatedAt': '2026-09-01T10:00:00.000',
+          };
+        });
+
+        await repository.submitBooking(
+          testBooking.copyWith(
+            declarationAccepted: true,
+            visitedOutbreakArea: true,
+            caredForSick: false,
+            participatedInBurial: true,
+          ),
+        );
+
+        expect(captured, isNotNull);
+        expect(captured!['declarationAccepted'], isTrue);
+        expect(captured!['visitedOutbreakArea'], isTrue);
+        expect(captured!['caredForSick'], isFalse);
+        expect(captured!['participatedInBurial'], isTrue);
+      });
     });
 
     group('getBookings', () {
@@ -73,6 +108,7 @@ void main() {
               'status': 'submitted',
               'passportNumber': 'AB1234567',
               'portOfEntry': 'Julius Nyerere International Airport',
+              'portOfEntryUid': 'JNIA_UID_123',
               'arrivalDate': '2026-09-15T00:00:00.000',
               'firstName': 'John',
               'surname': 'Doe',
@@ -91,7 +127,9 @@ void main() {
         expect(bookings.first.id, 'bk-001');
         expect(bookings.first.status, BookingStatus.submitted);
         expect(bookings.first.firstName, 'John');
-        expect(bookings.first.portOfEntry, 'Julius Nyerere International Airport');
+        expect(
+            bookings.first.portOfEntry, 'Julius Nyerere International Airport');
+        expect(bookings.first.portOfEntryUid, 'JNIA_UID_123');
       });
 
       test('handles cancelled status', () async {

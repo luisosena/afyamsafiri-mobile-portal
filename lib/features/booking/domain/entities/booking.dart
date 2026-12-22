@@ -27,6 +27,7 @@ class Booking {
     // Step 1: Entry Details
     this.passportNumber = '',
     this.portOfEntry = '',
+    this.portOfEntryUid = '',
     this.arrivalDate,
     // Step 2: Traveler's Information
     this.firstName = '',
@@ -56,6 +57,7 @@ class Booking {
     this.declarationAccepted = false,
     // Metadata
     this.id,
+    this.bookingID,
     this.referenceCode,
     this.status = BookingStatus.draft,
     this.createdAt,
@@ -65,6 +67,12 @@ class Booking {
   // Step 1: Entry Details
   final String passportNumber;
   final String portOfEntry;
+
+  /// DHIS2 organisation unit UID for [portOfEntry] (e.g. `ViiD9s4vwmO`).
+  ///
+  /// The QR code and mediator payload both require the UID, while the UI shows
+  /// the human-readable [portOfEntry] name.
+  final String portOfEntryUid;
   final DateTime? arrivalDate;
 
   // Step 2: Traveler's Information
@@ -99,10 +107,19 @@ class Booking {
 
   // Metadata
   final String? id;
+  final String? bookingID;
   final String? referenceCode;
   final BookingStatus status;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+
+  /// Effective booking ID for display and QR code generation.
+  /// Prefers [bookingID], then [referenceCode], then [id].
+  String get effectiveBookingId => (bookingID != null && bookingID!.isNotEmpty)
+      ? bookingID!
+      : (referenceCode != null && referenceCode!.isNotEmpty)
+          ? referenceCode!
+          : (id ?? '');
 
   static const List<String> predefinedSymptoms = [
     'Fever/chills',
@@ -125,14 +142,13 @@ class Booking {
   ];
 
   static List<SymptomEntry> createDefaultSymptoms() {
-    return predefinedSymptoms
-        .map((name) => SymptomEntry(name: name))
-        .toList();
+    return predefinedSymptoms.map((name) => SymptomEntry(name: name)).toList();
   }
 
   Booking copyWith({
     String? passportNumber,
     String? portOfEntry,
+    String? portOfEntryUid,
     DateTime? arrivalDate,
     String? firstName,
     String? middleName,
@@ -157,6 +173,7 @@ class Booking {
     bool? participatedInBurial,
     bool? declarationAccepted,
     String? id,
+    String? bookingID,
     String? referenceCode,
     BookingStatus? status,
     DateTime? createdAt,
@@ -165,6 +182,7 @@ class Booking {
     return Booking(
       passportNumber: passportNumber ?? this.passportNumber,
       portOfEntry: portOfEntry ?? this.portOfEntry,
+      portOfEntryUid: portOfEntryUid ?? this.portOfEntryUid,
       arrivalDate: arrivalDate ?? this.arrivalDate,
       firstName: firstName ?? this.firstName,
       middleName: middleName ?? this.middleName,
@@ -181,7 +199,8 @@ class Booking {
       localPhone: localPhone ?? this.localPhone,
       email: email ?? this.email,
       journeyStartCountry: journeyStartCountry ?? this.journeyStartCountry,
-      countriesVisitedCount: countriesVisitedCount ?? this.countriesVisitedCount,
+      countriesVisitedCount:
+          countriesVisitedCount ?? this.countriesVisitedCount,
       symptoms: symptoms ?? this.symptoms,
       additionalSymptoms: additionalSymptoms ?? this.additionalSymptoms,
       visitedOutbreakArea: visitedOutbreakArea ?? this.visitedOutbreakArea,
@@ -189,6 +208,7 @@ class Booking {
       participatedInBurial: participatedInBurial ?? this.participatedInBurial,
       declarationAccepted: declarationAccepted ?? this.declarationAccepted,
       id: id ?? this.id,
+      bookingID: bookingID ?? this.bookingID,
       referenceCode: referenceCode ?? this.referenceCode,
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,

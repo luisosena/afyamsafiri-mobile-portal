@@ -1,22 +1,78 @@
+import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/constants/dhis2_ids.dart';
 import '../../../../core/services/dhis2_service.dart';
+import '../../../../core/services/mediator_service.dart';
+import '../../../../core/utils/dhis2_uid.dart';
 import '../../domain/entities/booking.dart';
 import '../mappers/booking_mappers.dart';
+import '../mappers/mediator_payload_mapper.dart';
 import 'booking_datasource.dart';
+import 'mediator_response_store.dart';
 
 const _uuid = Uuid();
 
 class BookingDhis2DataSource implements BookingDataSource {
-  BookingDhis2DataSource({required this.dhis2Service});
+  BookingDhis2DataSource({
+    required this.dhis2Service,
+    this.mediatorService,
+    MediatorResponseStore? mediatorResponseStore,
+  }) : _mediatorResponseStore = mediatorResponseStore ??
+            MediatorResponseStore(
+              databaseProvider: () async {
+                try {
+                  return await dhis2Service.d2.databaseInstance?.database;
+                } catch (_) {
+                  return null;
+                }
+              },
+            );
 
   final DHIS2Service dhis2Service;
+
+  /// Optional mediator service for dual-write.
+  /// When provided, booking data is also POSTed to the mediator API
+  /// (same pipeline as the web portal).
+  final MediatorService? mediatorService;
+
+  /// Persists mediator responses in the d2_touch database so booking details
+  /// (bookingID, arrival date, passport, port-of-entry name) survive restarts.
+  final MediatorResponseStore _mediatorResponseStore;
+
+  /// In-memory cache of the Ports of Entry (display name → org-unit UID),
+  /// fetched once per datasource lifetime via [DHIS2Service.fetchPortsOfEntry].
+  /// `null` until the first lookup; the curated [DHIS2IDs.portOfEntryUids] map
+  /// is always merged in as an offline fallback.
+  Map<String, String>? _portsOfEntryCache;
+
+  /// Returns the Ports of Entry map (display name → UID), preferring a fresh
+  /// server fetch and falling back to the curated offline map.
+  Future<Map<String, String>> _portsOfEntry() async {
+    if (_portsOfEntryCache == null) {
+      Map<String, String> fetched = {};
+      try {
+        fetched = await dhis2Service.fetchPortsOfEntry();
+      } catch (e) {
+        debugPrint(
+            '[BookingDS] fetchPortsOfEntry failed, using offline map: $e');
+      }
+      // Curated map first so a server fetch can only add/override, never
+      // shrink the offline list.
+      _portsOfEntryCache = {...DHIS2IDs.portOfEntryUids, ...fetched};
+    }
+    return _portsOfEntryCache!;
+  }
 
   @override
   Future<Map<String, dynamic>> submitBooking(
     Map<String, dynamic> data,
   ) async {
-    final bookingId = data['id'] as String? ?? _uuid.v4();
+    // The mediator payload `id` and the local TEI id must be the same value,
+    // otherwise the dual-write creates a second record. Normalise here so the
+    // mapper's DHIS2-UID fallback can never diverge from the saved TEI.
+    final rawId = data['id'] as String?;
+    final bookingId =
+        (rawId != null && isDhis2Uid(rawId)) ? rawId : generateDhis2Uid();
     final rawArrivalDate = data['arrivalDate'] as String?;
     final rawDob = data['dateOfBirth'] as String?;
     final activeSymptoms =
@@ -53,7 +109,7 @@ class BookingDhis2DataSource implements BookingDataSource {
       visitedOutbreakArea: data['visitedOutbreakArea'] as bool?,
       caredForSick: data['caredForSick'] as bool?,
       participatedInBurial: data['participatedInBurial'] as bool?,
-      declarationAccepted: data['declarationAccepted'] as bool? ?? true,
+      declarationAccepted: data['declarationAccepted'] as bool? ?? false,
     );
 
     final orgUnit = await _resolveOrgUnitUid(booking.portOfEntry);
@@ -64,9 +120,10 @@ class BookingDhis2DataSource implements BookingDataSource {
       orgUnit: orgUnit,
     );
 
-    final enrollmentId =
-        (tei.enrollments?.isNotEmpty == true ? tei.enrollments!.first.id : null) ??
-            _uuid.v4();
+    final enrollmentId = (tei.enrollments?.isNotEmpty == true
+            ? tei.enrollments!.first.id
+            : null) ??
+        _uuid.v4();
 
     final travelEvent = mapBookingToTravelHistoryEvent(
       booking: booking,
@@ -89,29 +146,71 @@ class BookingDhis2DataSource implements BookingDataSource {
     }
     await d2.trackerModule.event.setData([travelEvent, healthEvent]).save();
 
-    final now = DateTime.now().toIso8601String();
-    final refCode = 'TZ-${DateTime.now().millisecondsSinceEpoch}';
+    // Dual-write: also POST to the mediator API (non-fatal)
+    Map<String, dynamic>? mediatorResult;
+    if (mediatorService != null) {
+      try {
+        final mediatorPayload = mapBookingToMediatorPayload(
+          booking: booking,
+          orgUnitUid: orgUnit,
+          teiId: tei.id ?? bookingId,
+        );
+        mediatorResult =
+            await mediatorService!.postArrivalBooking(mediatorPayload);
+        debugPrint(
+            '[BookingDS] Mediator dual-write succeeded: $mediatorResult');
+      } catch (e) {
+        // Mediator failure is non-fatal — the SDK save already succeeded
+        // and the data will sync to DHIS2 on the next sync cycle.
+        debugPrint('[BookingDS] Mediator dual-write failed (non-fatal): $e');
+      }
+    }
 
-    return {
-      'id': tei.id ?? bookingId,
+    final now = DateTime.now().toIso8601String();
+    final returnedBookingId = mediatorResult?['bookingID'] as String? ??
+        mediatorResult?['uhcCode'] as String?;
+    final returnedTeiId =
+        mediatorResult?['id'] as String? ?? tei.id ?? bookingId;
+    final refCode =
+        returnedBookingId ?? 'TZ-${DateTime.now().millisecondsSinceEpoch}';
+
+    final result = <String, dynamic>{
+      ...data,
+      if (mediatorResult != null) ...mediatorResult,
+      'id': returnedTeiId,
+      'bookingID': returnedBookingId ?? refCode,
       'referenceCode': refCode,
+      'portOfEntryUid': orgUnit,
       'status': 'submitted',
       'createdAt': now,
       'updatedAt': now,
-      ...data,
     };
+
+    // Persist the full result (mediator response included) so the booking
+    // history/details screens show the same data after an app restart —
+    // the tracker tables alone don't carry bookingID, arrivalDate,
+    // passportNumber, or the port-of-entry display name.
+    await _mediatorResponseStore.save(returnedTeiId, result);
+
+    return result;
   }
 
   @override
   Future<List<Map<String, dynamic>>> getBookings() async {
     final d2 = dhis2Service.d2;
     final teis = await d2.trackerModule.trackedEntityInstance
-        .where(attribute: 'trackedEntityType', value: DHIS2IDs.trackedEntityType)
+        .where(
+            attribute: 'trackedEntityType', value: DHIS2IDs.trackedEntityType)
         .get();
 
     if (teis == null || teis.isEmpty) {
       return [];
     }
+
+    // Mediator responses saved at submit time, keyed by TEI id. They carry
+    // the fields the tracker tables don't (bookingID, arrivalDate,
+    // passportNumber, port-of-entry display name).
+    final savedResponses = await _mediatorResponseStore.getAll();
 
     final bookings = <Map<String, dynamic>>[];
     for (final tei in teis) {
@@ -134,14 +233,22 @@ class BookingDhis2DataSource implements BookingDataSource {
 
       final id = tei.id ?? tei.trackedEntityInstance ?? '';
       final refSuffix = id.length > 8 ? id.substring(0, 8) : id;
+      final saved = savedResponses[id];
 
       bookings.add({
         'id': id,
-        'referenceCode': 'TZ-$refSuffix',
+        // Prefer the persisted mediator fields; fall back to TEI-derived
+        // values for bookings saved before this store existed.
+        if (saved?['bookingID'] != null) 'bookingID': saved!['bookingID'],
+        if (saved?['uhcCode'] != null) 'uhcCode': saved!['uhcCode'],
+        'referenceCode': saved?['referenceCode'] as String? ?? 'TZ-$refSuffix',
+        // TEI-derived status wins so cancellations are reflected even though
+        // the saved response still says "submitted".
         'status': status,
-        'passportNumber': '',
-        'portOfEntry': tei.orgUnit ?? '',
-        'arrivalDate': null,
+        'passportNumber': saved?['passportNumber'] as String? ?? '',
+        'portOfEntry': saved?['portOfEntry'] as String? ?? tei.orgUnit ?? '',
+        'portOfEntryUid': tei.orgUnit ?? '',
+        'arrivalDate': saved?['arrivalDate'],
         'firstName': attrMap[DHIS2IDs.firstNameAttr] ?? '',
         'middleName': attrMap[DHIS2IDs.middleNameAttr] ?? '',
         'surname': attrMap[DHIS2IDs.surnameAttr] ?? '',
@@ -185,79 +292,47 @@ class BookingDhis2DataSource implements BookingDataSource {
     }
   }
 
-  static const List<String> _defaultPortsOfEntry = [
-    'Julius Nyerere International Airport',
-    'Kilimanjaro International Airport',
-    'Abeid Amani Karume International Airport',
-    'Mwanza Airport',
-    'Namanga Border Post',
-    'Tunduma Border Post',
-    'Horohoro Border Post',
-    'Rusumo Border Post',
-    'Dar es Salaam Port',
-    'Tanga Port',
-    'Mtwara Port',
-    'Zanzibar Port',
-  ];
-
+  /// Resolves a port-of-entry display name to its DHIS2 organisation unit UID.
+  ///
+  /// The mediator expects `portOfEntry`/`registrationCenter` as UIDs (the web
+  /// portal sends values like `FYKDsKg1ePs`). Resolution uses the Ports of Entry
+  /// map (server-fetched, with the curated offline fallback) — not the whole
+  /// org-unit tree. Throws instead of falling back to the raw label when the
+  /// name cannot be resolved, since sending a display name makes the mediator
+  /// reject the booking.
   Future<String> _resolveOrgUnitUid(String portOfEntry) async {
-    if (portOfEntry.trim().isEmpty) {
-      return 'DEFAULT_OU';
+    final target = portOfEntry.trim();
+    if (target.isEmpty) {
+      throw StateError(
+        'Port of entry is required to submit an arrival booking.',
+      );
     }
-    try {
-      final ous =
-          await dhis2Service.d2.organisationUnitModule.organisationUnit.get();
-      if (ous.isNotEmpty) {
-        final target = portOfEntry.trim().toLowerCase();
-        for (final ou in ous) {
-          final ouId = ou.id?.toLowerCase();
-          final ouDisplayName = ou.displayName?.trim().toLowerCase();
-          final ouName = ou.name?.trim().toLowerCase();
-          if ((ouId != null && ouId == target) ||
-              (ouDisplayName != null && ouDisplayName == target) ||
-              (ouName != null && ouName == target)) {
-            if (ou.id != null && ou.id!.isNotEmpty) {
-              return ou.id!;
-            }
-          }
-        }
+
+    // Already a UID? Pass straight through.
+    if (isDhis2Uid(target)) {
+      return target;
+    }
+
+    final ports = await _portsOfEntry();
+    final needle = target.toLowerCase();
+    for (final entry in ports.entries) {
+      if (entry.key.trim().toLowerCase() == needle ||
+          entry.value.trim().toLowerCase() == needle) {
+        return entry.value;
       }
-    } catch (_) {
-      // Fall back if query fails or DHIS2 is unreachable
     }
-    return portOfEntry.isNotEmpty ? portOfEntry : 'DEFAULT_OU';
+
+    throw StateError(
+      'Could not resolve port of entry "$target" to a DHIS2 organisation '
+      'unit UID. Select a valid port of entry and try again.',
+    );
   }
 
   @override
   Future<List<String>> getPortsOfEntry() async {
-    try {
-      final ous =
-          await dhis2Service.d2.organisationUnitModule.organisationUnit.get();
-      if (ous.isNotEmpty) {
-        final portNames = ous
-            .map((ou) {
-              final displayName = ou.displayName?.trim();
-              if (displayName != null && displayName.isNotEmpty) {
-                return displayName;
-              }
-              final name = ou.name?.trim();
-              if (name != null && name.isNotEmpty) {
-                return name;
-              }
-              return ou.id?.trim() ?? '';
-            })
-            .where((name) => name.isNotEmpty)
-            .toSet()
-            .toList()
-          ..sort((a, b) => a.compareTo(b));
-        if (portNames.isNotEmpty) {
-          return portNames;
-        }
-      }
-    } catch (_) {
-      // Fallback to static list when offline or uninitialized
-    }
-    return _defaultPortsOfEntry;
+    final ports = await _portsOfEntry();
+    final names = ports.keys.toSet().toList()..sort((a, b) => a.compareTo(b));
+    return names;
   }
 
   @override

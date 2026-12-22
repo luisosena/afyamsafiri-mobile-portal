@@ -39,13 +39,21 @@ class BookingRepositoryImpl implements BookingRepository {
       'visitedOutbreakArea': booking.visitedOutbreakArea,
       'caredForSick': booking.caredForSick,
       'participatedInBurial': booking.participatedInBurial,
+      'declarationAccepted': booking.declarationAccepted,
     };
 
     final response = await remoteDataSource.submitBooking(data);
 
+    final bookingId = (response['bookingID'] ??
+        response['uhcCode'] ??
+        response['referenceCode']) as String?;
+    final refCode = (response['referenceCode'] ?? bookingId) as String?;
+
     return booking.copyWith(
       id: response['id'] as String?,
-      referenceCode: response['referenceCode'] as String?,
+      bookingID: bookingId,
+      referenceCode: refCode,
+      portOfEntryUid: response['portOfEntryUid'] as String?,
       status: BookingStatus.submitted,
       createdAt: DateTime.tryParse(response['createdAt'] as String? ?? ''),
       updatedAt: DateTime.tryParse(response['updatedAt'] as String? ?? ''),
@@ -56,21 +64,27 @@ class BookingRepositoryImpl implements BookingRepository {
   Future<List<String>> getPortsOfEntry() => remoteDataSource.getPortsOfEntry();
 
   @override
-  Future<List<String>> getNationalities() => remoteDataSource.getNationalities();
+  Future<List<String>> getNationalities() =>
+      remoteDataSource.getNationalities();
 
   @override
   Future<List<String>> getCountries() => remoteDataSource.getCountries();
 
   @override
-  Future<List<String>> getPurposesOfVisit() => remoteDataSource.getPurposesOfVisit();
+  Future<List<String>> getPurposesOfVisit() =>
+      remoteDataSource.getPurposesOfVisit();
 
   @override
   Future<List<Booking>> getBookings() async {
     final responses = await remoteDataSource.getBookings();
     return responses.map((r) {
+      final bId =
+          (r['bookingID'] ?? r['uhcCode'] ?? r['referenceCode']) as String?;
+      final ref = (r['referenceCode'] ?? bId) as String?;
       return Booking(
         id: r['id'] as String?,
-        referenceCode: r['referenceCode'] as String?,
+        bookingID: bId,
+        referenceCode: ref,
         status: r['status'] == 'submitted'
             ? BookingStatus.submitted
             : r['status'] == 'cancelled'
@@ -78,6 +92,7 @@ class BookingRepositoryImpl implements BookingRepository {
                 : BookingStatus.draft,
         passportNumber: r['passportNumber'] as String? ?? '',
         portOfEntry: r['portOfEntry'] as String? ?? '',
+        portOfEntryUid: r['portOfEntryUid'] as String? ?? '',
         arrivalDate: r['arrivalDate'] != null
             ? DateTime.tryParse(r['arrivalDate'] as String)
             : null,

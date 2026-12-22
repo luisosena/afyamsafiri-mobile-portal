@@ -9,24 +9,41 @@ class QrCodeWidget extends StatelessWidget {
   const QrCodeWidget({
     super.key,
     required this.bookingID,
-    required this.arrivalDate,
-    required this.portOfEntry,
+    this.arrivalDate,
+    this.portOfEntryUid,
     this.size = 140,
     this.showLabel = true,
   });
 
   final String bookingID;
-  final String arrivalDate;
-  final String portOfEntry;
+  final DateTime? arrivalDate;
+  final String? portOfEntryUid;
   final double size;
   final bool showLabel;
 
+  /// Builds the encoded QR payload for the border-control contract:
+  /// `{"bookingID":...,"arrivalDate":"yyyy-MM-ddTHH:mm:ss.mmm","portOfEntry":"<ouUid>"}`
+  ///
+  /// Exposed so tests can assert the exact bytes the QR renders.
+  static String buildQrData({
+    required String bookingID,
+    DateTime? arrivalDate,
+    String? portOfEntryUid,
+  }) {
+    return QrUtils.generateQRData(
+      bookingID: bookingID,
+      arrivalDate:
+          arrivalDate != null ? QrUtils.formatArrivalDate(arrivalDate) : '',
+      portOfEntry: portOfEntryUid ?? '',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final qrData = QrUtils.generateQRData(
+    final qrData = buildQrData(
       bookingID: bookingID,
       arrivalDate: arrivalDate,
-      portOfEntry: portOfEntry,
+      portOfEntryUid: portOfEntryUid,
     );
 
     return Column(
@@ -57,8 +74,18 @@ class QrCodeWidget extends StatelessWidget {
             ),
           ),
         ),
-        if (showLabel) ...[
+        if (showLabel && bookingID.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.xs),
+          Text(
+            bookingID,
+            style: AppTextStyles.body.copyWith(
+              fontWeight: FontWeight.w600,
+              color: AppColors.deepSlate,
+              letterSpacing: 1,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 2),
           Text(
             'Scan to verify',
             style: AppTextStyles.caption.copyWith(
